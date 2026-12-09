@@ -6,6 +6,12 @@ const router = express.Router();
 
 router.post("/submit", protect, async(req,res)=>{
   try {
+    
+    const lastAttempt = await Attempt.findOne({ userId: req.user.id }).sort({ createdAt: -1 });
+    if (lastAttempt && (Date.now() - new Date(lastAttempt.createdAt).getTime()) < 10000) {
+      return res.json({ score: lastAttempt.score, total: lastAttempt.total, attemptId: lastAttempt._id, alreadySubmitted: true });
+    }
+
     let { answers, category, questionIds } = req.body;
    
     let questions;
@@ -50,13 +56,11 @@ router.get("/my-attempts", protect, async(req,res)=>{
   res.json(list);
 });
 
-
 router.get("/questions", protect, async(req,res)=>{
   const filter = req.query.category ? { category: req.query.category } : {};
   const questions = await Question.find(filter).limit(10).select('_id questionText options');
   res.json(questions);
 });
-
 
 router.get("/result/:id", protect, async(req,res)=>{
   const attempt = await Attempt.findById(req.params.id);

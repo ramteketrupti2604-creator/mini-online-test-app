@@ -10,6 +10,8 @@ export default function Test(){
   const [submitted,setSubmitted]=useState(false)
   const nav=useNavigate()
   const submittedRef=useRef(false)
+  const answersRef=useRef({})
+  const qsRef=useRef([])
 
  const [searchParams] = useSearchParams()
   const category = searchParams.get('category') || ''
@@ -18,9 +20,9 @@ export default function Test(){
 
    useEffect(()=>{
   const url = category ? `/test/questions?category=${encodeURIComponent(category)}` : '/test/questions'
-    api.get(url).then(r=>setQs(r.data)).catch(()=>nav('/login'))
+    api.get(url).then(r=>{ setQs(r.data); qsRef.current = r.data }).catch(()=>nav('/login'))
     const savedAnswers = localStorage.getItem(answersKey)
-    if(savedAnswers) { try{ setAnswers(JSON.parse(savedAnswers)) }catch(e){} }
+    if(savedAnswers) { try{ const parsed = JSON.parse(savedAnswers); setAnswers(parsed); answersRef.current = parsed }catch(e){} }
     let end = localStorage.getItem(endTimeKey)
     if(!end){
       end = Date.now() + 10*60*1000
@@ -31,7 +33,7 @@ export default function Test(){
   },[category])
 
    useEffect(()=>{
-    if(submitted) return
+    if(submitted || submittedRef.current) return
     if(time<=0){ submit(); return }
     const t=setTimeout(()=>setTime(time-1),1000); return ()=>clearTimeout(t)
   },[time, submitted])
@@ -39,16 +41,19 @@ export default function Test(){
   const choose = (idx)=>{
     const next = {...answers,[qs[current]._id]:idx}
     setAnswers(next)
+    answersRef.current = next
     localStorage.setItem(answersKey, JSON.stringify(next))
   }
 
   const submit=async()=>{
-    if(submittedRef.current) return
+    if(submittedRef.current || submitted) return
     submittedRef.current = true
     setSubmitted(true)
     try{
-      const answersArray = qs.map(q => answers[q._id] ?? -1);
-      const {data}=await api.post('/test/submit',{answers: answersArray, category: category, questionIds: qs.map(q => q._id)});
+      const currentQs = qsRef.current.length ? qsRef.current : qs
+      const currentAnswers = answersRef.current
+      const answersArray = currentQs.map(q => currentAnswers[q._id] ?? -1);
+      const {data}=await api.post('/test/submit',{answers: answersArray, category: category, questionIds: currentQs.map(q => q._id)});
       localStorage.removeItem(answersKey)
       localStorage.removeItem(endTimeKey)
       nav(`/result/${data.attemptId}`)
@@ -58,23 +63,24 @@ export default function Test(){
   if(!qs.length) return <p>Loading questions... {category ? `(${category})` : ''}</p>
   const q = qs[current]
 
-  return <div style={{display:'flex',gap:20,flexWrap:'wrap'}}>
-    <div style={{position:'fixed', top:82, left:18, zIndex:100}}>
-      <Link to="/" style={{background:'linear-gradient(90deg,#00b09b,#96c93d)',color:'#fff',padding:'12px 24px',borderRadius:50,fontWeight:800,fontSize:16,textDecoration:'none',boxShadow:'0 8px 20px rgba(0,176,155,0.4)',border:'2px solid #fff',display:'inline-block'}}>
+  return <div style={{display:'flex',gap:20,flexWrap:'wrap',padding:10,boxSizing:'border-box',width:'100%'}}>
+    
+    <div style={{width:'100%',marginBottom:5}}>
+      <Link to="/" style={{background:'linear-gradient(90deg,#00b09b,#96c93d)',color:'#fff',padding:'10px 20px',borderRadius:50,fontWeight:800,fontSize:15,textDecoration:'none',boxShadow:'0 8px 20px rgba(0,176,155,0.4)',border:'2px solid #fff',display:'inline-block'}}>
         ← Back to Home
       </Link>
     </div>
 
-    <div style={{flex:1,minWidth:280}}>
-      <h2>{category ? `${category} Test` : 'Test'} - Time Left: {Math.floor(time/60)}:{String(time%60).padStart(2,'0')}</h2>
-      <div style={{border:'1px solid #ddd',padding:15}}>
+    <div style={{flex:1,minWidth:280,maxWidth:'100%'}}>
+      <h2 style={{fontSize:20,margin:'0 0 10px 0'}}>{category ? `${category} Test` : 'Test'} - Time Left: {Math.floor(time/60)}:{String(time%60).padStart(2,'0')}</h2>
+      <div style={{border:'1px solid #ddd',padding:15,borderRadius:8,boxSizing:'border-box',width:'100%'}}>
         <b>Q{current+1}. {q.questionText}</b>
         {q.options.map((opt,idx)=>(
           <label key={idx} style={{display:'block',margin:8}}>
             <input type="radio" name={q._id} checked={answers[q._id]===idx} onChange={()=>choose(idx)}/> {opt}
           </label>))}
       </div>
-      <div style={{display:'flex',gap:10,marginTop:10}}>
+      <div style={{display:'flex',gap:10,marginTop:10,flexWrap:'wrap'}}>
         <button disabled={current===0} onClick={()=>setCurrent(current-1)}>Previous</button>
         {current < qs.length-1
           ? <button onClick={()=>setCurrent(current+1)}>Next</button>
@@ -82,7 +88,7 @@ export default function Test(){
         }
       </div>
     </div>
-    <div style={{width:200,border:'1px solid #ddd',padding:10,height:'fit-content'}}>
+    <div style={{width:200,border:'1px solid #ddd',padding:10,height:'fit-content',maxWidth:'100%',boxSizing:'border-box',flexGrow:1}}>
       <b>Questions</b>
       <div style={{display:'flex',flexWrap:'wrap',gap:5,marginTop:10}}>
         {qs.map((item,i)=>(
